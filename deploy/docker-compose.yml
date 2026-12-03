@@ -1,0 +1,58 @@
+version: '3.8'
+
+services:
+  vantex-db:
+    image: postgres:16-alpine
+    container_name: vantex_postgres
+    restart: always
+    environment:
+      POSTGRES_DB: vantex_db
+      POSTGRES_USER: vantex_admin
+      POSTGRES_PASSWORD: vantex_secure_password_dev
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vantex_admin -d vantex_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  vantex-redis:
+    image: redis:7-alpine
+    container_name: vantex_redis
+    restart: always
+    command: redis-server --appendonly yes --requirepass vantex_redis_password_dev
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "vantex_redis_password_dev", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  vantex-api:
+    build:
+      context: ../apps/api
+      dockerfile: Dockerfile
+    container_name: vantex_api
+    restart: always
+    environment:
+      DATABASE_URL: postgresql+asyncpg://vantex_admin:vantex_secure_password_dev@vantex-db:5432/vantex_db
+      REDIS_URL: redis://:vantex_redis_password_dev@vantex-redis:6379/0
+      JWT_SECRET: dev_super_secret_key_vantex_change_in_prod_123456
+      ENVIRONMENT: development
+    ports:
+      - "8000:8000"
+    depends_on:
+      vantex-db:
+        condition: service_healthy
+      vantex-redis:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  redis_data:
